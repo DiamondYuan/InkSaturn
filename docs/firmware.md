@@ -1,4 +1,4 @@
-# InkOrbit v3.6 固件开发
+# InkSaturn v3.6 固件开发
 
 如果开机已显示星球、四位 ID 和三行密码，直接按[看板指南](setup.md)操作即可。更换看板无需刷机。
 
@@ -27,7 +27,7 @@
 
 ## 在 Mac 上预览
 
-在 InkOrbit 根目录运行。需要 Python 3.11+ 和 Apple 命令行开发工具。预览只用虚构口令，无需 SDK 和设备。
+在 InkSaturn 根目录运行。需要 Python 3.11+ 和 Apple 命令行开发工具。预览只用虚构口令，无需 SDK 和设备。
 
 ```sh
 python3 -m venv .venv

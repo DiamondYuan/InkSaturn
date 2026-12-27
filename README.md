@@ -1,9 +1,9 @@
-# InkOrbit
+# InkSaturn
 
 **把下面这段话发给能操作你电脑的 AI，告诉它屏幕上的 ID，再在电脑上输入开机密码，就能让墨水屏显示你想看的内容。**
 
 ```text
-请打开我电脑上的 InkOrbit 项目，阅读 skill/epd-display/SKILL.md，
+请打开我电脑上的 InkSaturn 项目，阅读 skill/epd-display/SKILL.md，
 帮我准备好运行环境，问我屏幕 ID、想显示的内容和更新间隔。
 先给我看预览，说明会读取哪些数据。等我确认后，在本机终端打开注册流程，
 让我自己核对 ID、输入密码。只连接我指定的屏幕，收到首次刷新确认后告诉我。
@@ -56,7 +56,7 @@
 
 ## 项目从哪里来
 
-InkOrbit 基于 [tsl0922/EPD-nRF5](https://github.com/tsl0922/EPD-nRF5)，沿用 [GPL v3](LICENSE)。我们保留了蓝牙通信和屏幕驱动的基础代码，针对 2.13 英寸墨水屏做了三项改造。
+InkSaturn 基于 [tsl0922/EPD-nRF5](https://github.com/tsl0922/EPD-nRF5)，沿用 [GPL v3](LICENSE)。我们保留了蓝牙通信和屏幕驱动的基础代码，针对 2.13 英寸墨水屏做了三项改造。
 
 - 开机显示设备 ID、版本和随机密码，传图和进入无线升级模式都要先验证身份。
 - 由电脑完成排版，屏幕接收黑白图片。只传变化的像素数据，并在刷新完成后通知电脑。

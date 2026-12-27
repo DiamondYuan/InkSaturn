@@ -1,4 +1,4 @@
-# InkOrbit v3.6 蓝牙协议
+# InkSaturn v3.6 蓝牙协议
 
 实现见 [send.py](../send.py) 和 [EPD_service.c](../firmware/EPD/EPD_service.c)。下文命令字节均为十六进制，文本回执为 ASCII。
 

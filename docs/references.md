@@ -2,12 +2,12 @@
 
 ## 上游源码与许可
 
-InkOrbit 的固件基于 [tsl0922/EPD-nRF5](https://github.com/tsl0922/EPD-nRF5)，沿用 [GPL v3](../LICENSE)。项目保留了上游蓝牙初始化和屏幕驱动代码，增加开机认证、图片传输、差分刷新和升级入口授权。
+InkSaturn 的固件基于 [tsl0922/EPD-nRF5](https://github.com/tsl0922/EPD-nRF5)，沿用 [GPL v3](../LICENSE)。项目保留了上游蓝牙初始化和屏幕驱动代码，增加开机认证、图片传输、差分刷新和升级入口授权。
 
 - [构建基线 06e5711](https://github.com/tsl0922/EPD-nRF5/tree/06e5711cab290df9d880582433e6cd35b6e5f48f) 提供 nRF5 SDK 17.1.0 和 GUI 头文件。[依赖准备脚本](../firmware/prepare.sh) 固定这一版本。SDK 和预编译库适用各自的许可。
 - [PR #12](https://github.com/tsl0922/EPD-nRF5/pull/12) 的 [2.13 英寸驱动](https://github.com/tsl0922/EPD-nRF5/blob/17d0c74ec92624913d646f1b519db59d14f2f321/EPD/SSD16xx.c) 和 [引脚配置](https://github.com/tsl0922/EPD-nRF5/blob/17d0c74ec92624913d646f1b519db59d14f2f321/EPD/EPD_service.c) 用于板卡适配。
 - [PR #20](https://github.com/tsl0922/EPD-nRF5/pull/20) 的 [26e9be6 版本](https://github.com/tsl0922/EPD-nRF5/tree/26e9be6fbc8d77d9889a94ed0fd2864b81a44ab8) 提供 GCC 构建和应用框架参考。
-- [EPDiy Tag 的像素转换](https://github.com/Epdiy-tag/Epdiy-tag.github.io/blob/main/js/dithering.js) 用于核对旋转和补白。旧网页不支持 InkOrbit 的认证协议。
+- [EPDiy Tag 的像素转换](https://github.com/Epdiy-tag/Epdiy-tag.github.io/blob/main/js/dithering.js) 用于核对旋转和补白。旧网页不支持 InkSaturn 的认证协议。
 - [Noto Sans SC 和 Roboto Mono](../fonts/README.md) 随附 SIL Open Font License 1.1。
 
 ## 屏幕和波形
