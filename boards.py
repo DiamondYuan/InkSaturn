@@ -1,4 +1,5 @@
 """External dashboards provide JSON or an image, never executable code."""
+from pathlib import Path
 import io
 import json
 import math
@@ -15,44 +16,22 @@ SIZE = (250, 122)
 LEFT, RIGHT = 8, 241        # 首末可用像素
 WIDTH = RIGHT - LEFT + 1
 RULE, BOTTOM = 23, 121      # 标题分隔线，屏幕最后一行
-FONTS = "/System/Library/Fonts/"
-CJK, UNICODE = "STHeiti Medium.ttc", "Supplemental/Arial Unicode.ttf"
-HEAVY = "Hiragino Sans GB.ttc"   # 粗体汉字，小于 15px 会糊
-PLAIN, BOLD = "Supplemental/Arial.ttf", "Supplemental/Arial Bold.ttf"
+FONTS = Path(__file__).resolve().parent / "fonts"
 
 
-# ---- 文字 ----
-
-@lru_cache(maxsize=None)
-def _font(path, size):
-    return ImageFont.truetype(FONTS + path, size, index=2 if path == HEAVY else 0)
-
-
-@lru_cache(maxsize=4096)
-def _face(char, bold):
-    """西文和数字用 Arial，汉字用黑体，缺字时依次回退。"""
-    latin = BOLD if bold else PLAIN
-    for path in (latin, CJK, UNICODE) if ord(char) < 0x2E80 else (CJK, UNICODE):
-        font = _font(path, 16)
-        if char == " " or bytes(font.getmask(char)) != bytes(font.getmask("\U0010ffff")):
-            return path
-    return CJK
+@lru_cache(maxsize=128)
+def _font(bold, size):
+    font = ImageFont.truetype(str(FONTS / "NotoSansSC.ttf"), size)
+    font.set_variation_by_axes([700 if bold else 500])
+    return font
 
 
 @lru_cache(maxsize=1024)
 def _runs(text, size, bold):
     """返回 [(字体, 片段, 宽度)]。数字逐个成段，避免 11 等字距微调造成抖动。"""
-    parts = []
-    for char in text:
-        path = _face(char, bold)
-        if path == CJK and bold and size >= 15:
-            path = HEAVY
-        if parts and parts[-1][0] == path and not (char.isdigit() or parts[-1][1][-1].isdigit()):
-            parts[-1][1] += char
-        else:
-            parts.append([path, char])
-    return [(_font(path, size), part, round(_font(path, size).getlength(part, mode="1")))
-            for path, part in parts]
+    font = _font(bold, size)
+    parts = re.findall(r"\d|[^\d]+", text)
+    return [(font, part, round(font.getlength(part, mode="1"))) for part in parts]
 
 
 def _width(text, size, bold=False):

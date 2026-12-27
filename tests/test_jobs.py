@@ -35,14 +35,15 @@ class Jobs(unittest.IsolatedAsyncioTestCase):
         self.upload.assert_awaited_once()
         self.schedule.assert_called_once()
         file=self.folder/'job.json'
-        self.assertEqual(file.stat().st_mode & 0o777,0o600)
-        self.assertTrue(json.loads(file.read_text())['active'])
+        if jobs.sys.platform != 'win32':
+            self.assertEqual(file.stat().st_mode & 0o777,0o600)
+        self.assertTrue(json.loads(file.read_text(encoding='utf-8'))['active'])
         self.assertEqual((self.folder/'last.frame').stat().st_size,8000)
         config=jobs.agent(self.job)
         self.assertEqual(config['StartInterval'],300)
         self.assertNotIn(self.job['password'].encode(),plistlib.dumps(config))
-        self.assertNotIn(self.job['password'],(self.folder/'history.md').read_text())
-        self.assertIn('提交到设备确认 8.20s',(self.folder/'history.md').read_text())
+        self.assertNotIn(self.job['password'],(self.folder/'history.md').read_text(encoding='utf-8'))
+        self.assertIn('提交到设备确认 8.20s',(self.folder/'history.md').read_text(encoding='utf-8'))
 
     async def test_idle_disconnect_during_render(self):
         self.peer.is_connected = False
@@ -63,11 +64,11 @@ class Jobs(unittest.IsolatedAsyncioTestCase):
             self.assertFalse((self.folder/'job.json').exists())
             self.job['active']=True
             self.assertFalse(await jobs.execute(self.folder,self.job))
-            self.assertFalse(json.loads((self.folder/'job.json').read_text())['active'])
+            self.assertFalse(json.loads((self.folder/'job.json').read_text(encoding='utf-8'))['active'])
             render.assert_not_called()
         self.schedule.assert_not_called()
         self.upload.assert_not_awaited()
-        doc=(self.folder/'history.md').read_text()
+        doc=(self.folder/'history.md').read_text(encoding='utf-8')
         self.assertIn('密码不匹配',doc)
         self.assertNotIn(self.job['password'],doc)
 
@@ -112,7 +113,7 @@ class Jobs(unittest.IsolatedAsyncioTestCase):
         with patch.object(jobs.subprocess, 'run') as run:
             self.assertFalse(await jobs.execute(self.folder,self.job))
             run.assert_not_called()
-        self.assertFalse(json.loads((self.folder/'job.json').read_text())['active'])
+        self.assertFalse(json.loads((self.folder/'job.json').read_text(encoding='utf-8'))['active'])
         self.upload.assert_not_called()
 
     async def test_unauthorized_scope(self):

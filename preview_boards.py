@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 import sys
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
@@ -122,8 +122,7 @@ def main():
     draw = ImageDraw.Draw(canvas)
 
     def label(x, y, text, size, fill=ink, latin=False, anchor="lm"):
-        path = "Supplemental/Arial Bold.ttf" if latin else "STHeiti Medium.ttc"
-        font = ImageFont.truetype("/System/Library/Fonts/" + path, size)
+        font = boards._font(latin, size)
         draw.text((x, y), text, font=font, fill=fill, anchor=anchor)
 
     label(64, 84, "EPD", 66, latin=True)
@@ -136,7 +135,7 @@ def main():
         assert screen.mode == "1" and screen.size == (250,122)
         stem = f"{i+1:02}-{spec['type']}"
         screen.save(out / (stem + ".png"))
-        (out / (stem + ".json")).write_text(json.dumps(spec, ensure_ascii=False, indent=2)+"\n")
+        (out / (stem + ".json")).write_text(json.dumps(spec, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
         x, y = 66 + (i%3)*807, 214 + (i//3)*492
         label(x, y, f"{i+1:02}", 34, accent, True)
         label(x+60, y, name, 34)

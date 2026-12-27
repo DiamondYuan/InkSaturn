@@ -46,7 +46,7 @@ print(json.dumps({
 
 ## 让外部 Bot 只写 JSON
 
-用 [board_file.py](../../skill/epd-display/examples/board_file.py) 做固定的读取脚本。它从授权目录读取 `board.json`，输出一个看板对象。Bot 只需更新这一个数据文件，下一轮会自动读取。可以直接切换布局。建议在同一目录先写临时文件再原子替换，避免读到半个文件。不要把凭据或会话原文放在授权目录。
+用 [board_file.py](../../skill/epd-display/examples/board_file.py) 做固定的读取脚本。它从指定目录读取 `board.json`，输出一个看板对象。Bot 只需更新这一个数据文件，下一轮会自动读取。可以直接切换布局。建议在同一目录先写临时文件再原子替换，避免读到半个文件。不要把凭据或会话原文放在指定目录。
 
 以下命令从仓库根目录运行。先复制一份示例，保留已有文件。
 
@@ -63,7 +63,7 @@ cp -n docs/tokens/01.json "$HOME/epd-token-demo/board.json"
   --read-dir "$HOME/epd-token-demo"
 ```
 
-只修改 board.json 无须重新注册。读取脚本发生变化会触发重新审核。外部 Bot 负责从 API 或账单采集数据，注册脚本在沙箱中执行，没有网络权限。未接数据源时示例保持静态。运行机制见[定时任务](../../jobs.md)。
+只修改 board.json 无须重新注册。读取脚本发生变化会触发重新审核。可信脚本可以直接访问 API，也可让外部 Bot 更新数据文件。未接数据源时示例保持静态。运行机制见[定时任务](../../jobs.md)。
 
 ## 离线预览
 

@@ -1,8 +1,7 @@
-"""One macOS LaunchAgent per explicitly bound 0x24–0x31 display."""
+"""One scheduled job per explicitly bound 0x24–0x34 display."""
 import argparse
 import asyncio
 from datetime import datetime
-import fcntl
 import getpass
 import hashlib
 import stat
@@ -19,12 +18,13 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import send
+import runtime_support as host
 from bleak import BleakScanner
 
 ROOT = Path(__file__).resolve().parent
 LOCAL = ROOT / "local/jobs"
 AGENTS = Path.home() / "Library/LaunchAgents"
-DOMAIN = f"gui/{os.getuid()}"
+DOMAIN = f"gui/{os.getuid()}" if sys.platform == "darwin" else None
 import boards
 
 
@@ -37,7 +37,7 @@ def short_id(text):
 async def resolve_board(short):
     name = 'NRF_EPD_' + short_id(short)
     devices = await BleakScanner.discover(timeout=30, return_adv=True)
-    matches = {str(uuid.UUID(device.address)).upper()
+    matches = {device_id(device.address)
                for device, adv in devices.values() if adv.local_name == name}
     if not matches:
         raise SystemExit(f"未扫描到 {name}，请核对屏幕 ID 和蓝牙状态")
@@ -47,10 +47,12 @@ async def resolve_board(short):
 
 
 def device_id(text):
+    if re.fullmatch(r'(?:[0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}', text):
+        return text.upper().replace(':', '-')
     try:
         return str(uuid.UUID(text)).upper()
     except ValueError:
-        raise argparse.ArgumentTypeError("请输入本机蓝牙 UUID")
+        raise argparse.ArgumentTypeError("请输入蓝牙地址或 UUID")
 
 
 def atomic(path, data):
@@ -65,7 +67,13 @@ class ApprovalError(Exception):
 
 def read_source(path):
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        if sys.platform == 'win32':
+            info = os.lstat(path)
+            if info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT or not stat.S_ISREG(info.st_mode):
+                raise ApprovalError()
+            fd = os.open(path, os.O_RDONLY | os.O_BINARY)
+        else:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(fd, 'rb') as f:
             if not stat.S_ISREG(os.fstat(fd).st_mode):
                 raise ApprovalError()
@@ -80,17 +88,14 @@ def read_source(path):
 def scope(job):
     fields = ('kind','device','short_id','minutes','script','directory','sha256')
     payload = json.dumps([job.get(k) for k in fields], separators=(',',':'))
-    return hashlib.sha256(payload.encode()).hexdigest()
+    return hashlib.sha256(b'native-v1:' + payload.encode()).hexdigest()
 
 
 def validate_directory(directory):
     if not directory:
         return
     path = Path(directory)
-    if (not path.is_dir() or path.resolve() != path or path == Path.home()
-            or path in Path.home().parents or path.is_relative_to(ROOT/'local')
-            or (ROOT/'local').is_relative_to(path) or send.HOME.is_relative_to(path)
-            or path.is_relative_to(send.HOME)):
+    if not path.is_dir() or path.resolve() != path:
         raise ApprovalError()
 
 
@@ -104,7 +109,8 @@ def approve(job):
     for line in source.split('\n'):
         print('│', repr(line))
     print('脚本', repr(job['script']), 'SHA256', job['sha256'])
-    print('允许只读目录', repr(job['directory']) if job['directory'] else '无')
+    print('脚本以当前用户权限运行，可以联网和读写文件。请仅注册可信脚本。')
+    print('数据目录', repr(job['directory']) if job['directory'] else '无')
     print('设备', job['short_id'], '刷新间隔', job['minutes'], '分钟。首次刷新将覆盖开机画面。')
     if input('已审核并允许定时运行，请输入设备 ID 确认 ').strip().upper() != job['short_id']:
         raise SystemExit('取消注册')
@@ -116,12 +122,13 @@ def render(job):
     if hashlib.sha256(source).hexdigest() != job.get('sha256'):
         raise ApprovalError()
     # Execute these exact bytes, never reopen the path after checking it.
-    cmd = [sys.executable,'-I','-B','-S',str(ROOT/'board_worker.py'),job['directory']]
+    cmd = [sys.executable, '-X', 'utf8', str(ROOT/'board_worker.py'),
+           job['script'], job['directory']]
     with tempfile.TemporaryFile() as output:
-        subprocess.run(cmd, input=source, cwd='/', env={}, stdout=output,
-                       stderr=subprocess.DEVNULL, timeout=20, check=True)
+        subprocess.run(cmd, input=source, cwd=Path(job['script']).parent,
+                       stdout=output, stderr=subprocess.DEVNULL, timeout=20, check=True)
         output.seek(0)
-        raw = output.read(65537)
+        raw = output.read(65536)
     if len(raw) >= 65536:
         raise ValueError('board too large')
     data = json.loads(raw.decode('utf-8'))
@@ -142,6 +149,11 @@ def agent(job):
 
 def schedule(job, enable):
     name = label(job['device'])
+    argv = agent(job)['ProgramArguments']
+    if sys.platform == 'linux':
+        return host.linux_timer(name, argv, job['minutes'], enable, atomic)
+    if sys.platform == 'win32':
+        return host.windows_task(name, argv, job['minutes'], enable)
     plist = AGENTS / (name + '.plist')
     svc = f"{DOMAIN}/{name}"
     if subprocess.run(['/bin/launchctl','print',svc], capture_output=True).returncode == 0:
@@ -158,7 +170,11 @@ def record(folder, message):
     now = datetime.now().astimezone().isoformat(timespec='seconds')
     with (folder/'history.md').open('a',encoding='utf8') as f:
         f.write(f"- {now} · {folder.name} · {message}\n")
-    print(message)
+    if sys.stdout is not None:
+        try:
+            print(message)
+        except UnicodeEncodeError:
+            print(message.encode('ascii', 'replace').decode())
 
 
 def save(folder, job):
@@ -188,12 +204,13 @@ async def refresh(folder, job, *, tick=False):
             record(folder, "画面未变 · 跳过蓝牙连接")
             return
     for attempt in range(2):
-        async with send.BleakClient(uid,timeout=45) as client:
-            if client.address.upper() != uid:
+        address = uid.replace('-', ':') if len(uid) == 17 else uid
+        async with send.BleakClient(address,timeout=45) as client:
+            if device_id(client.address) != uid:
                 raise RuntimeError('identity')
             if job.get('kind') == 'board':
                 version = bytes(await client.read_gatt_char(send.VERSION))
-                if version not in (b'\x24', b'\x25', b'\x26', b'\x27', b'\x28', b'\x29', b'\x30', b'\x31'):
+                if version not in (b'\x24', b'\x25', b'\x26', b'\x27', b'\x28', b'\x29', b'\x30', b'\x31', b'\x32', b'\x33', b'\x34'):
                     raise UnsupportedFirmware()
             session = await send.authenticate(client,key)
             if frame is None:
@@ -230,7 +247,7 @@ async def execute(folder, job, enrolling=False, *, tick=False):
         record(folder,'脚本或目录已变更 · 停止执行，请重新审核注册')
         return False
     except UnsupportedFirmware:
-        record(folder, '需要 0x24–0x31 短 ID 固件 · 未发送')
+        record(folder, '需要 0x24–0x34 短 ID 固件 · 未发送')
         return False
     except send.PasswordRejected:
         if not enrolling:
@@ -269,7 +286,7 @@ def password():
 def registration_args(parser):
     parser.add_argument('device', type=short_id, metavar='ID', help='屏幕上的四位 ID')
     parser.add_argument('script', type=Path, help='输出 board JSON 的 Python 脚本')
-    parser.add_argument('--read-dir', type=Path, help='额外允许只读的数据目录，默认无')
+    parser.add_argument('--read-dir', type=Path, help='传给脚本的 DATA_DIR 目录，默认无')
     parser.add_argument('--minutes', type=int, required=True, help='刷新间隔，单位为分钟')
 
 
@@ -294,8 +311,8 @@ def main(argv=None, *, registration_only=False):
     args=parser.parse_args(argv)
     uid=args.device
     if args.action == 'register':
-        if sys.platform != 'darwin':
-            parser.error('需要 macOS 和 LaunchAgent')
+        if sys.platform not in ('darwin', 'linux', 'win32'):
+            parser.error('需要 macOS、Windows 或 Linux')
         if not 1<=args.minutes<=525600 or not args.script.is_file() or args.script.suffix!='.py':
             parser.error('需要有效 Python 脚本和 1–525600 分钟的间隔')
         if not sys.stdin.isatty():
@@ -304,11 +321,12 @@ def main(argv=None, *, registration_only=False):
         uid=asyncio.run(resolve_board(args.device))
     folder=LOCAL/uid
     folder.mkdir(parents=True,exist_ok=True,mode=0o700)
-    folder.chmod(0o700)
+    if args.action == 'register' or sys.platform != 'win32':
+        host.private_folder(folder)
     path=folder/'job.json'
     with (folder/'job.lock').open('a') as lock:
         try:
-            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            host.lock_file(lock)
         except BlockingIOError:
             raise SystemExit("设备任务执行中")
         action=args.action
@@ -321,16 +339,16 @@ def main(argv=None, *, registration_only=False):
             try:
                 approve(job)
             except ApprovalError:
-                parser.error('请检查脚本和只读目录，脚本必须为 1–65536 字节 UTF-8 文件')
+                parser.error('请检查脚本和数据目录，脚本必须为 1–65536 字节 UTF-8 文件')
         elif not path.exists():
             if action=='status':
                 print(uid,'未注册',folder/'history.md')
                 return
             raise SystemExit('设备未注册')
         else:
-            if path.stat().st_mode & 0o077:
+            if sys.platform != 'win32' and path.stat().st_mode & 0o077:
                 raise SystemExit('请将 job.json 权限设为 600')
-            job=json.loads(path.read_text())
+            job=json.loads(path.read_text(encoding='utf-8'))
             if job['device']!=uid:
                 raise SystemExit('设备 ID 与任务目录不一致')
         if action=='status':

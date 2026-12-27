@@ -45,7 +45,7 @@
 
 ## 定时刷新
 
-直接让已注册的脚本打印一份 JSON，或让外部 Bot 更新授权目录下的 `board.json`，使用 [board_file.py](../../skill/epd-display/examples/board_file.py) 定时读取。文件里只放一个对象。可从 [九份示例](examples.json) 中任选一项。不要把天气服务密钥放入该目录。
+直接让已注册的脚本打印一份 JSON，或让外部 Bot 更新指定目录下的 `board.json`，使用 [board_file.py](../../skill/epd-display/examples/board_file.py) 定时读取。文件里只放一个对象。可从 [九份示例](examples.json) 中任选一项。不要把天气服务密钥放入该目录。
 
 若要新注册，先在专用目录 `$HOME/epd-weather` 中准备好 `board.json`，从仓库根目录运行以下命令，将 AB12 替换成实际设备 ID，按终端提示确认并输入密码。首次刷新会覆盖当前画面。
 

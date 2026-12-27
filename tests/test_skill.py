@@ -27,7 +27,7 @@ class SkillTest(unittest.IsolatedAsyncioTestCase):
                 await jobs.resolve_board('AB12')
 
 
-class SandboxTest(unittest.TestCase):
+class NativeWorkerTest(unittest.TestCase):
     def setUp(self):
         import tempfile
         from pathlib import Path
@@ -79,28 +79,20 @@ class SandboxTest(unittest.TestCase):
         for i, total in [(0,501),(6,3640),(7,74.09)]:
             self.assertAlmostEqual(sum(x for x in samples[i][1]['values'] if x is not None), total)
 
-    def test_sandbox(self):
+    def test_trusted_script(self):
         script = self.root/'producer.py'
-        (self.root/'secret').write_text('private')
-        (self.data/'allowed').write_text('ok')
-        script.write_text('''import json, os, socket, subprocess
+        script.write_text("""import json, os, sys, subprocess
 from pathlib import Path
-root = Path(DATA_DIR)
-assert (root/'allowed').read_text() == "ok"
-assert 'EPD_TEST_SECRET' not in os.environ
-for action in [lambda:(root.parent/'secret').read_text(),
-               lambda:(root/'write').write_text("blocked"),
-               lambda:subprocess.run(['/usr/bin/true']),
-               lambda:socket.create_connection(('127.0.0.1', 9), timeout=1)]:
-    try:
-        action()
-    except PermissionError:
-        continue
-    raise AssertionError('unrestricted')
-print(json.dumps({'type':'list','title':'test','items':['ok']}))''')
-        with patch.dict(jobs.os.environ, {'EPD_TEST_SECRET':'private'}):
-            self.assertEqual(self.render(script,self.data).size,(250,122))
-        self.assertFalse((self.data/'write').exists())
+import PIL
+assert Path(__file__).parent == Path.cwd()
+assert os.environ['INK_TEST'] == 'native'
+subprocess.run([sys.executable, '-c', 'pass'], check=True)
+Path(DATA_DIR, 'result').write_text('ok')
+print(json.dumps({'type':'list','title':'test','items':['ok']}))
+""")
+        with patch.dict(jobs.os.environ, {'INK_TEST':'native'}):
+            self.assertEqual(self.render(script, self.data).size, (250,122))
+        self.assertEqual((self.data/'result').read_text(), 'ok')
 
     def test_reject_non_board(self):
         script = self.root/'producer.py'

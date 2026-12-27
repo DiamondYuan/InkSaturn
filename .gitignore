@@ -6,3 +6,25 @@ __pycache__/
 .DS_Store
 *.pem
 .env
+
+# Private device credentials and local firmware artifacts
+*.password
+*.zip
+*.bin
+*.hex
+*.out
+*.map
+*.elf
+local213.h
+_build*/
+job.json
+
+# Firmware dependencies, credentials and generated artifacts
+/firmware/vendor/
+/firmware/guarded_dfu.c
+*.password.*
+*.key
+*.der
+*.dat
+*.o
+*.d

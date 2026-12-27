@@ -1,21 +1,30 @@
 ---
 name: epd-display
-description: 在 macOS 上为带四位短 ID 和开机密码的 EPD213 墨水屏注册定时 board 看板。适用于用户要求每隔 N 分钟运行本地 Python 脚本并自动更新屏幕的场景。
+description: 在 macOS、Windows 或 Linux 上为带四位短 ID 和开机密码的 EPD213 墨水屏注册定时 board 看板。适用于用户要求每隔 N 分钟运行本地 Python 脚本并自动更新屏幕的场景。
 ---
 
 ## 注册定时看板
 
-此 Skill 只提供注册。适配 EPD213 定制 0x24 至 0x31 固件。脚本负责组合数据，客户端负责调度、渲染、认证和蓝牙发送。
+只注册定时看板。支持带四位短 ID 和开机密码的 0x24 至 0x34 固件。以下命令从仓库根目录执行。
 
-1. 确定屏幕显示的四位十六进制 ID、刷新间隔和脚本。需要文件时仅指定用户同意的最小只读目录。只读目录里的内容可能被显示在屏幕上。
-2. 从仓库根目录用本机交互终端运行下方命令，替换示例 ID、脚本与分钟数。由用户本人核对脚本、目录和间隔，输入 ID 确认并隐藏输入 12 位开机密码。不要代替用户确认，勿在聊天、命令参数、脚本或日志中传递密码。无法交互时只给出命令。
-3. 首次认证后立即运行脚本并替换开机画面。收到首帧确认且 LaunchAgent 启用后才算成功。重名、密码错误或版本不支持时停止，勿改用其他设备或凭据。
+1. 先识别操作系统，按[安装指南](../../docs/setup.md)准备 Python 3.11+ 和本机蓝牙。macOS 使用 LaunchAgent。Windows 用任务计划程序，Linux 用 systemd 用户定时器。三个系统都用本机 Python。缺少环境时明确报告。
+2. 询问四位 ID、内容和刷新间隔，说明数据来源。预览用内置示例或静态 JSON，不直接运行未审核脚本。向用户说明脚本以当前账户权限运行，只注册可信脚本。字体随项目提供，不需要安装系统字体。
+3. 替换下列 ID、脚本和间隔。在本机交互终端让用户亲自核对脚本、目录和周期，输入 ID 确认并隐藏输入 12 位密码。禁止将密码发到聊天、命令参数、脚本或日志中。不能交互时只给出命令。
+4. 首次认证后立即刷新。收到设备确认且后台任务启用才算成功。重名、密码错误或固件不兼容时停止，不尝试其他设备或凭据。
+
+**macOS 和 Linux**
 
 ```sh
-.venv/bin/python -I skill/epd-display/scripts/register.py AB12 skill/epd-display/examples/clock.py --minutes 5
+.venv/bin/python -I skill/epd-display/scripts/register.py 4F2A skill/epd-display/examples/clock.py --minutes 5
 ```
 
-脚本注册后保留在原路径。脚本变化会暂停任务，需要重新审核。密码明文保存在本机权限为 600 的 job.json 中。记录位置为 local/jobs/<UUID>/history.md。后台行为和安全边界见[任务说明](../../jobs.md)。
+**Windows PowerShell**
+
+```powershell
+.\.venv\Scripts\python.exe -I skill/epd-display/scripts/register.py 4F2A skill/epd-display/examples/clock.py --minutes 5
+```
+
+脚本变更会暂停任务。密码明文保存在本机 job.json，日志位于 `local/jobs/<设备标识>/history.md`。详见[任务说明](../../jobs.md)。
 
 ## board 脚本
 
@@ -35,18 +44,18 @@ description: 在 macOS 上为带四位短 ID 和开机密码的 EPD213 墨水屏
 - bars 和 report 还可用 caption 在主数字下补充单位或统计口径。bars 可通过 unit 指定峰值的短单位。
 - report 同屏展示 value、趋势柱图 values 和 2–3 行 items。每行含 label 和字符串 value。可选 labels，规则同 bars。适合总营业额、订单量和客单价。
 
-从仓库根目录运行 `.venv/bin/python preview_boards.py`，在 `local/boards/` 查看九种示例的 JSON、原尺寸 PNG 和总览图。加 `--compact` 生成另外九张无标题栏样例到 `local/compact/`。此命令不连接设备。
+从仓库根目录运行 `.venv/bin/python preview_boards.py`，在 `local/boards/` 查看九种示例的 JSON、原尺寸 PNG 和总览图。加 `--compact` 生成另外九张无标题栏样例到 `local/compact/`。此命令不连接设备。Windows 将解释器换为 `.\.venv\Scripts\python.exe`。
 
-脚本在隔离的 Python 标准库环境中运行，可读取当前时间。指定 `--read-dir` 后通过全局变量 `DATA_DIR` 读取该目录。禁止写文件、联网、启动进程或访问未授权的用户目录。不要尝试在沙箱外重跑失败脚本。脚本最多 64 KiB，输出小于 64 KiB，运行不超过 20 秒，CPU 时间上限 10 秒。
+脚本直接在项目虚拟环境中执行，工作目录为脚本所在目录。可以联网、读写文件及导入已安装的依赖。可用 `--read-dir` 设置全局变量 `DATA_DIR`，未指定时为 None。此参数不限制文件访问。脚本最多 64 KiB，输出小于 64 KiB，运行不超过 20 秒。
 
 ## 示例
 
-- [Token 九宫格与九份 JSON](../../docs/tokens/README.md) 支持通过 [board_file.py](examples/board_file.py) 定时读取授权目录的 board.json。外部 Bot 只更新文件，客户端完成渲染和蓝牙发送。
+- [Token 九宫格与九份 JSON](../../docs/tokens/README.md) 支持通过 [board_file.py](examples/board_file.py) 定时读取指定目录的 board.json。外部 Bot 只更新文件，客户端完成渲染和蓝牙发送。
 
 - [时间进度](examples/clock.py) 每轮读取本地时间，无外部数据依赖。
 - [待办列表](examples/tasks.py) 展示 list 的最小结构。
 - [今日用量](examples/tokens.py) 配合 `--read-dir "$HOME/.codex/sessions"` 汇总当日本地会话日志。该权限包括会话正文，先向用户说明范围，仅在明确同意后使用。
-- [组合额度](examples/limits.py) 读取已授权目录里的 [limits.json 示例](examples/data/limits.json)。每项是五小时和每周剩余百分比，未知写 null。示例数据为模拟值，实际数值由外部 Bot 更新。不要把登录凭据放进这个目录。
+- [组合额度](examples/limits.py) 读取指定目录里的 [limits.json 示例](examples/data/limits.json)。每项是五小时和每周剩余百分比，未知写 null。示例数据为模拟值，实际数值由外部 Bot 更新。不要把登录凭据放进这个目录。
 - [多项进度](examples/subscriptions.py) 与组合额度共用 limits.json，仅比较每周剩余额度。
 - [柱状图](examples/bars.py) 从 [series.json](examples/data/series.json) 读取时序、单位和刻度，计算已知时段合计。换成七天或整月的数据即可显示周报或月报。
 - [经营简报](examples/report.py) 从 [sales.json](examples/data/sales.json) 读取每日营业额及累计订单数。以上三个脚本均需指定 `--read-dir`，目录只放允许读取的数据文件。

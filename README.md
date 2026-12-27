@@ -1,46 +1,67 @@
-# InkOrbit · 让 AI 的看板留在桌面上
+# InkOrbit
 
-一个 macOS 上的墨水屏 Skill。你的脚本输出 JSON，客户端负责排版、定时运行、蓝牙认证和刷新。支持 250×122 黑白显示、天气图标、进度条、表格和柱状图。
+**把下面这段话发给能操作你电脑的 AI，告诉它屏幕上的 ID，再在电脑上输入开机密码，就能让墨水屏显示你想看的内容。**
 
-![九种紧凑看板，使用模拟数据](docs/compact.png)
-
-## 运行条件
-
-- macOS、Python 3.11+、蓝牙权限。测试环境为 Apple Silicon 和 Python 3.12。
-- 使用 EPD213 定制协议的设备，版本 0x24 至 0x31，启动画面显示四位 ID 和 12 位密码。原厂 v1.8 不兼容。仓库只包含客户端，不提供固件或刷机工具。
-- 保留完整仓库和虚拟环境。定时任务会引用本机绝对路径。AI 客户端加载 [SKILL.md](skill/epd-display/SKILL.md) 后，从仓库根目录执行命令。
-
-## 先看效果
-
-```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python preview_boards.py --tokens
-.venv/bin/python preview_boards.py --weather
+```text
+请打开我电脑上的 InkOrbit 项目，阅读 skill/epd-display/SKILL.md，
+帮我准备好运行环境，问我屏幕 ID、想显示的内容和更新间隔。
+先给我看预览，说明会读取哪些数据。等我确认后，在本机终端打开注册流程，
+让我自己核对 ID、输入密码。只连接我指定的屏幕，收到首次刷新确认后告诉我。
 ```
 
-预览输出到 local/，不连接蓝牙。查看 [Token 看板](docs/tokens/README.md)、[天气看板](docs/weather/README.md) 和 [全部字段](skill/epd-display/SKILL.md)。
+**可用电脑** · macOS、Windows 和 Linux。三个系统都直接用本机 Python 运行可信脚本，脚本可以联网和读写文件。可以先[看安装步骤](docs/setup.md)。
 
-## 注册第一块屏
+| 系统 | 定时看板支持 | 验证范围 |
+|---|---|---|
+| macOS | ✅ LaunchAgent | 已连接墨水屏传图 |
+| Windows | ✅ 任务计划程序 | 已测试任务参数生成，待实机验证 |
+| Linux | ✅ systemd | 已在 Linux 容器测试，待实机连屏 |
 
-将 AB12 换成屏幕 ID。在本机终端审核脚本、确认设备并输入开机密码。注册成功会立即覆盖屏幕，随后每五分钟检查一次。
+## 在屏幕上找 ID 和密码
 
-```sh
-.venv/bin/python -I skill/epd-display/scripts/register.py AB12 skill/epd-display/examples/clock.py --minutes 5
-```
+打开电脑蓝牙，把墨水屏放在旁边。开机后，找到左边的小行星和右边的三行字符。
 
-也可以让外部 Bot 更新专用目录中的 board.json。使用 [board_file.py](skill/epd-display/examples/board_file.py) 和 `--read-dir` 读取。以下是一个示例。
+<img src="docs/boot.png" width="500" alt="示例开机画面，左侧 ID 为 4F2A，右侧三行是示例密码">
 
-```json
-{"type":"metric","value":"501K","percent":50.1,"caption":"今日 Token · 目标 1M","weather":{"condition":"晴","temperature":21}}
-```
+- **左边的 4 位是 ID**。图里是 `4F2A`，把你自己屏幕上的四位告诉 AI。
+- **右边的 12 位是密码**。从上到下逐行连着输入，只填在本机终端里。不要把密码或真实开机照片发到聊天里。
 
-## 安全和维护
+首次刷新会盖住开机画面。设备重新开机后密码会换，已有任务要在电脑上更新密码。
 
-开机密码以明文保存在权限为 600 的本机任务文件。设备重启后需更新密码。脚本在受限环境中执行，仍需人工审核。不要向不可信脚本开放私有文件目录。请阅读[定时任务说明](jobs.md)，了解暂停、移除、重新认证及沙箱限制。
+## 试着这样说
 
-运行测试用 `.venv/bin/python -m unittest discover -s tests`。
+> 帮我做一个桌面时钟。中间用大字显示现在几点，下面用进度条表示今天已经过了多少。每 5 分钟更新一次。
 
-## 许可
+这个例子只需要电脑的时间。你也可以让 AI 排一张日程表，或把已有的用量数据画成柱状图。需要外部数据时，先告诉 AI 从哪里取数。电脑休眠时可能暂停更新，屏幕会保留最后一张图。
 
-项目源自 [EPD-nRF5](https://github.com/tsl0922/EPD-nRF5) 的 EPD213 客户端开发，沿用 [GPL v3](LICENSE)。
+![九种黑白看板示例，使用模拟数据](docs/compact.png)
+
+## 一组电池能用多久？
+
+**建议天气和用量看板每 15 分钟更新一次。** 图片留在屏上不用反复刷新，设备待机时仍会定期发出蓝牙信号。画面没变时，电脑通常会跳过发送。
+
+| 黑白画面更新频率 | 估算续航 |
+|---|---:|
+| 每小时一次 | 约 2.7–6.2 年 |
+| 每 15 分钟一次 | 约 1.8–4 年 |
+| 每 5 分钟一次 | 约 11–25 个月 |
+
+以上按两颗新 CR2450 并联、室温、每次都用黑白快刷估算，**尚未实测 v3.4 整机续航**。同规格单颗电池的估算时间约减半。低温、频繁全刷或蓝牙重试都会缩短续航。[查看计算假设](docs/firmware.md#续航估算)
+
+## 想自己动手？
+
+[安装、预览和管理看板](docs/setup.md) · [了解固件开发](docs/firmware.md)
+
+看板自带 [Noto Sans SC 和 Roboto Mono 开源字体](fonts/README.md)，无需手动安装字体。
+
+## 项目从哪里来
+
+InkOrbit 基于 [tsl0922/EPD-nRF5](https://github.com/tsl0922/EPD-nRF5)，沿用 [GPL v3](LICENSE)。我们保留了蓝牙通信和屏幕驱动的基础代码，针对 2.13 英寸墨水屏做了三项改造。
+
+- 开机显示设备 ID、版本和随机密码，传图和进入无线升级模式都要先验证身份。
+- 由电脑完成排版，屏幕接收黑白图片。只传变化的像素数据，并在刷新完成后通知电脑。
+- 加入定时更新。AI 可以把时钟、天气、用量等数据组合成看板，注册后由电脑自动运行。
+
+仓库包含跨平台客户端、AI Skill 和 [v3.4 固件源码](firmware/)。原厂 v1.8 无法直接配对。已有兼容设备的用户无需编译固件。
+
+[硬件适配](research/findings.md) · [蓝牙协议](research/protocol.md) · [局部刷新](research/refresh.md) · [续航估算](research/power.md) · [代码来源](research/firmware-origin.md) · [参考资料](research/references.md)

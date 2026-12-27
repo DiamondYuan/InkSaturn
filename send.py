@@ -1,4 +1,4 @@
-"""Sender for the private 0x21–0x31 image protocol. No DFU operations."""
+"""Sender for the private 0x21–0x34 image protocol. No DFU operations."""
 import asyncio
 import hmac
 from pathlib import Path
@@ -54,8 +54,8 @@ class PasswordRejected(RuntimeError):
 
 
 async def challenge(client):
-    if await client.read_gatt_char(VERSION) not in (b'\x21', b'\x22', b'\x23', b'\x24', b'\x25', b'\x26', b'\x27', b'\x28', b'\x29', b'\x30', b'\x31'):
-        raise RuntimeError("需要 epd213 0x21、0x22 至 0x31 固件，未发送任何写指令")
+    if await client.read_gatt_char(VERSION) not in (b'\x21', b'\x22', b'\x23', b'\x24', b'\x25', b'\x26', b'\x27', b'\x28', b'\x29', b'\x30', b'\x31', b'\x32', b'\x33', b'\x34'):
+        raise RuntimeError("需要 epd213 0x21、0x22 至 0x34 固件，未发送任何写指令")
     queue = asyncio.Queue()
     await client.start_notify(CHAR,lambda _,d:queue.put_nowait(bytes(d)))
     async def read(timeout=6):
@@ -88,10 +88,10 @@ async def authenticate(client, key):
 
 async def upload(client, key, frame, old, *, session=None, timing=None, refresh="auto"):
     op = {"auto": 0x43, "clean": 0x44, "mono1": 0x45, "lut10": 0x48, "lut15": 0x49}[refresh]
-    if op >= 0x48 and await client.read_gatt_char(VERSION) not in (bytes([0x28]), bytes([0x29]), bytes([0x30]), bytes([0x31])):
-        raise RuntimeError("LUT 需要 0x28 至 0x31")
-    if op != 0x43 and await client.read_gatt_char(VERSION) not in (bytes([0x22]), bytes([0x23]), bytes([0x24]), bytes([0x25]), bytes([0x26]),bytes([0x27]), bytes([0x28]), bytes([0x29]), bytes([0x30]), bytes([0x31])):
-        raise RuntimeError("刷新模式需要 0x22 至 0x31 固件")
+    if op >= 0x48 and await client.read_gatt_char(VERSION) not in (bytes([0x28]), bytes([0x29]), bytes([0x30]), bytes([0x31]), bytes([0x32]), bytes([0x33]), bytes([0x34])):
+        raise RuntimeError("LUT 需要 0x28 至 0x34")
+    if op != 0x43 and await client.read_gatt_char(VERSION) not in (bytes([0x22]), bytes([0x23]), bytes([0x24]), bytes([0x25]), bytes([0x26]),bytes([0x27]), bytes([0x28]), bytes([0x29]), bytes([0x30]), bytes([0x31]), bytes([0x32]), bytes([0x33]), bytes([0x34])):
+        raise RuntimeError("刷新模式需要 0x22 至 0x34 固件")
     mode, nonce, request = session or await authenticate(client, key)
     if mode == b'blank':
         old = WHITE
@@ -125,7 +125,7 @@ def durations(metrics):
 
 
 async def voltage_mv(client, key):
-    if await client.read_gatt_char(VERSION) not in (b'\x26', b'\x27', b'\x28', b'\x29', b'\x30', b'\x31'):
+    if await client.read_gatt_char(VERSION) not in (b'\x26', b'\x27', b'\x28', b'\x29', b'\x30', b'\x31', b'\x32', b'\x33', b'\x34'):
         raise RuntimeError("读取供电电压需要 0x26 固件")
     _, _, request = await authenticate(client, key)
     reply = await request(b'\x47')
