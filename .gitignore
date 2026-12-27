@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+/local/
+*.debug
+*.frame
+.DS_Store
+*.pem
+.env

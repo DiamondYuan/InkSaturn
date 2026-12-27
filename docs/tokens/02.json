@@ -1,0 +1,31 @@
+{
+  "type": "quotas",
+  "columns": [
+    "剩余额度",
+    "5 小时",
+    "本周"
+  ],
+  "items": [
+    {
+      "label": "Claude Code",
+      "values": [
+        72,
+        45
+      ]
+    },
+    {
+      "label": "AGY",
+      "values": [
+        null,
+        68
+      ]
+    },
+    {
+      "label": "Codex",
+      "values": [
+        81,
+        52
+      ]
+    }
+  ]
+}

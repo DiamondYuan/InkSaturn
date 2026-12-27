@@ -1,0 +1,11 @@
+[
+  {"type":"weather","condition":"晴","temperature":26,"location":"杭州","low":18,"high":28,"humidity":46,"time":"10:30"},
+  {"type":"weather","condition":"多云","temperature":21.5,"location":"上海","low":17,"high":24,"humidity":64,"time":"14:05"},
+  {"type":"weather","condition":"阴天","temperature":16},
+  {"type":"weather","condition":"雨天","temperature":12,"location":"苏州","low":10,"high":15,"humidity":91,"time":"08:20"},
+  {"type":"weather","condition":"雷雨","temperature":29,"location":"广州","low":25,"high":33,"humidity":86,"time":"16:45"},
+  {"type":"weather","condition":"雪","temperature":-8,"location":"哈尔滨","low":-14,"high":-5,"humidity":77,"time":"07:00"},
+  {"type":"weather","condition":"雾","temperature":7,"location":"重庆","humidity":97,"time":"06:50"},
+  {"type":"weather","condition":"大风","temperature":3,"location":"北京","low":-2,"high":8},
+  {"type":"weather","condition":"晴夜","temperature":19,"location":"厦门","low":16,"high":23,"humidity":68,"time":"22:10"}
+]

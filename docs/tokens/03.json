@@ -1,0 +1,6 @@
+{
+  "type": "metric",
+  "value": "96K / 128K",
+  "caption": "上下文 · 还可用 32K",
+  "percent": 75
+}

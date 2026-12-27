@@ -1,0 +1,24 @@
+{
+  "type": "agenda",
+  "label": "距重置",
+  "value": "42",
+  "caption": "分钟",
+  "items": [
+    {
+      "label": "服务",
+      "value": "Codex"
+    },
+    {
+      "label": "周期",
+      "value": "5 小时"
+    },
+    {
+      "label": "剩余",
+      "value": "81%"
+    },
+    {
+      "label": "重置",
+      "value": "22:00"
+    }
+  ]
+}

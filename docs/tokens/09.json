@@ -1,0 +1,21 @@
+{
+  "type": "progress",
+  "items": [
+    {
+      "label": "API  220K",
+      "percent": 44
+    },
+    {
+      "label": "Web  150K",
+      "percent": 30
+    },
+    {
+      "label": "App  91K",
+      "percent": 18
+    },
+    {
+      "label": "Docs  40K",
+      "percent": 8
+    }
+  ]
+}
