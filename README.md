@@ -62,6 +62,6 @@ InkOrbit 基于 [tsl0922/EPD-nRF5](https://github.com/tsl0922/EPD-nRF5)，沿用
 - 由电脑完成排版，屏幕接收黑白图片。只传变化的像素数据，并在刷新完成后通知电脑。
 - 加入定时更新。AI 可以把时钟、天气、用量等数据组合成看板，注册后由电脑自动运行。
 
-仓库包含跨平台客户端、AI Skill 和 [v3.4 固件源码](firmware/)。原厂 v1.8 无法直接配对。已有兼容设备的用户无需编译固件。
+仓库包含跨平台客户端、AI Skill 和 [v3.6 固件源码](firmware/)。原厂 v1.8 无法直接配对。已有兼容设备的用户无需编译固件。
 
 [硬件适配](research/findings.md) · [蓝牙协议](research/protocol.md) · [局部刷新](research/refresh.md) · [续航估算](research/power.md) · [代码来源](research/firmware-origin.md) · [参考资料](research/references.md)

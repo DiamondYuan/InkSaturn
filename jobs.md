@@ -1,6 +1,6 @@
 # 跨平台定时看板
 
-适配带四位 ID 的 0x24–0x34 定制固件。请先完成[安装和预览](docs/setup.md)。macOS 用 LaunchAgent，Windows 用当前用户的任务计划程序，Linux 用 systemd 用户定时器。保持登录和蓝牙开启。
+适配带四位 ID 的 0x24–0x36 定制固件。请先完成[安装和预览](docs/setup.md)。macOS 用 LaunchAgent，Windows 用当前用户的任务计划程序，Linux 用 systemd 用户定时器。保持登录和蓝牙开启。
 
 以下命令从仓库根目录执行。Windows PowerShell 请将 `.venv/bin/python` 换成 `.\.venv\Scripts\python.exe`。
 

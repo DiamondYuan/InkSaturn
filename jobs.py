@@ -1,4 +1,4 @@
-"""One scheduled job per explicitly bound 0x24–0x34 display."""
+"""One scheduled job per explicitly bound 0x24–0x36 display."""
 import argparse
 import asyncio
 from datetime import datetime
@@ -210,7 +210,7 @@ async def refresh(folder, job, *, tick=False):
                 raise RuntimeError('identity')
             if job.get('kind') == 'board':
                 version = bytes(await client.read_gatt_char(send.VERSION))
-                if version not in (b'\x24', b'\x25', b'\x26', b'\x27', b'\x28', b'\x29', b'\x30', b'\x31', b'\x32', b'\x33', b'\x34'):
+                if version not in (b'\x24', b'\x25', b'\x26', b'\x27', b'\x28', b'\x29', b'\x30', b'\x31', b'\x32', b'\x33', b'\x34', b'\x35', b'\x36'):
                     raise UnsupportedFirmware()
             session = await send.authenticate(client,key)
             if frame is None:
@@ -247,7 +247,7 @@ async def execute(folder, job, enrolling=False, *, tick=False):
         record(folder,'脚本或目录已变更 · 停止执行，请重新审核注册')
         return False
     except UnsupportedFirmware:
-        record(folder, '需要 0x24–0x34 短 ID 固件 · 未发送')
+        record(folder, '需要 0x24–0x36 短 ID 固件 · 未发送')
         return False
     except send.PasswordRejected:
         if not enrolling:

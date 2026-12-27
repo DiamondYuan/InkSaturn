@@ -62,6 +62,7 @@ static uint8_t commit_op;
 // Preserve old black bytes while a verified frame is assembled. Reject
 // overlapping/nonascending chunks, stale state, and changes to the red plane.
 #define MAX_DIFF 400
+#define MAX_PARTIAL_REFRESHES 5
 static uint16_t changed_at[MAX_DIFF], changed, next_offset;
 static uint8_t previous[MAX_DIFF], streak;
 static bool eligible, used_lut;
@@ -92,7 +93,7 @@ static bool display(uint8_t op) {
     for (unsigned i = PLANE; i < sizeof(frame.pixels); ++i)
         if (frame.pixels[i] != 0xff) { white_red = false; break; }
     used_lut = lut_len == 153 && (op == 0x43 || op == 0x48 || op == 0x49) &&
-               eligible && panel_mono && white_red && changed && streak < 6;
+               eligible && panel_mono && white_red && changed && streak < MAX_PARTIAL_REFRESHES;
     bool mono = panel_mono && white_red && op == 0x45;
     unsigned cursor = 0;
     uint8_t old[200];
