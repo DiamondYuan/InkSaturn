@@ -24,7 +24,7 @@ description: 在 macOS、Windows 或 Linux 上为带四位短 ID 和开机密码
 .\.venv\Scripts\python.exe -I skill/epd-display/scripts/register.py 4F2A skill/epd-display/examples/clock.py --minutes 5
 ```
 
-脚本变更会暂停任务。密码明文保存在本机 job.json，日志位于 `local/jobs/<设备标识>/history.md`。详见[任务说明](../../jobs.md)。
+脚本变更会暂停任务。密码明文保存在本机 job.json，日志位于 `local/jobs/<设备标识>/history.md`。详见[任务说明](../../docs/setup.md#管理定时任务)。
 
 ## board 脚本
 

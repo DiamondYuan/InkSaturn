@@ -63,7 +63,7 @@ cp -n docs/tokens/01.json "$HOME/epd-token-demo/board.json"
   --read-dir "$HOME/epd-token-demo"
 ```
 
-只修改 board.json 无须重新注册。读取脚本发生变化会触发重新审核。可信脚本可以直接访问 API，也可让外部 Bot 更新数据文件。未接数据源时示例保持静态。运行机制见[定时任务](../../jobs.md)。
+只修改 board.json 无须重新注册。读取脚本发生变化会触发重新审核。可信脚本可以直接访问 API，也可让外部 Bot 更新数据文件。未接数据源时示例保持静态。运行机制见[定时任务](../../docs/setup.md#管理定时任务)。
 
 ## 离线预览
 

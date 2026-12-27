@@ -46,6 +46,24 @@ Windows 请在本机 PowerShell 中操作，使用本地 NTFS 目录。Linux 需
 
 ## 换成自己的数据
 
-可以让 AI 参考[天气](../docs/weather/README.md)、[用量](../docs/tokens/README.md)和[看板字段](../skill/epd-display/SKILL.md)。脚本可以直接调用 API，也可让外部程序更新专用目录的 board.json。注册 [board_file.py](../skill/epd-display/examples/board_file.py) 时加 `--read-dir` 并指定该目录的绝对路径。脚本用 DATA_DIR 获取路径。
+可以让 AI 参考[天气](weather/README.md)、[用量](tokens/README.md)和[看板字段](../skill/epd-display/SKILL.md)。脚本可以直接调用 API，也可让外部程序更新专用目录的 board.json。注册 [board_file.py](../skill/epd-display/examples/board_file.py) 时加 `--read-dir` 并指定该目录的绝对路径。脚本用 DATA_DIR 获取路径。
 
-每块屏幕同时只运行一个任务。密码明文保存在本机，设备重启后需更新。如何更换脚本、更新密码或暂停任务见[定时任务说明](../jobs.md)。
+## 管理定时任务
+
+每台设备只允许一个任务。扫描时需要唯一匹配的广播名。首次认证和刷新成功后，客户端将配置、审核摘要、画面缓存和日志保存到 `local/jobs/<设备标识>/`。Mac 使用 UUID，Windows 和 Linux 使用连字符分隔的蓝牙地址。查看 `history.md` 了解最近一次刷新结果。
+
+**只注册可信脚本。** 密码明文保存在 job.json 中。macOS 和 Linux 文件权限为 600，Windows 目录使用当前用户 ACL。脚本以当前用户权限运行，能联网、读写文件及启动程序。`--read-dir` 只设置 DATA_DIR，不限制访问。脚本工作目录是脚本所在目录，超时为 20 秒。审核摘要覆盖主脚本和任务配置，不覆盖导入模块。
+
+将下面命令里的 DEVICE 换成任务目录名。Windows 使用 `.\.venv\Scripts\python.exe`。
+
+```sh
+.venv/bin/python -I jobs.py status DEVICE
+```
+
+| 将 status 替换为 | 用途 |
+|---|---|
+| pause / resume | 暂停或恢复 |
+| reauth | 设备重启或密码错误后，重新输入开机密码 |
+| remove | 移除任务和凭据，保留日志。更换脚本、目录或周期前先移除再注册 |
+
+连接失败会在下一次执行时重试。密码错误或主脚本变化会暂停任务。旧版受限执行任务需要重新注册。最近一小时确认过的任务会先比较画面，像素相同时跳过蓝牙连接，到期后重新核验。因此设备重启或其他客户端换图可能延迟发现。

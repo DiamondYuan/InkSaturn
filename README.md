@@ -40,17 +40,17 @@
 
 **建议天气和用量看板每 15 分钟更新一次。** 图片留在屏上不用反复刷新，设备待机时仍会定期发出蓝牙信号。画面没变时，电脑通常会跳过发送。
 
-| 黑白画面更新频率 | 估算续航 |
+| 黑白画面更新频率 | 仅快刷时的理论续航 |
 |---|---:|
 | 每小时一次 | 约 2.7–6.2 年 |
 | 每 15 分钟一次 | 约 1.8–4 年 |
 | 每 5 分钟一次 | 约 11–25 个月 |
 
-以上按两颗新 CR2450 并联、室温、每次都用黑白快刷估算，**尚未实测 v3.4 整机续航**。同规格单颗电池的估算时间约减半。低温、频繁全刷或蓝牙重试都会缩短续航。[查看计算假设](docs/firmware.md#续航估算)
+以上按两颗新 CR2450 并联、室温、每次都用黑白快刷估算，**未计第 6 次更新的全刷，也未实测整机续航**。同规格单颗电池的估算时间约减半。低温、频繁全刷或蓝牙重试都会缩短续航。[查看计算假设](docs/firmware.md#续航估算)
 
 ## 想自己动手？
 
-[安装、预览和管理看板](docs/setup.md) · [了解固件开发](docs/firmware.md)
+[安装与定时任务](docs/setup.md) · [固件开发](docs/firmware.md) · [蓝牙协议](docs/protocol.md) · [参考资料与致谢](docs/references.md)
 
 看板自带 [Noto Sans SC 和 Roboto Mono 开源字体](fonts/README.md)，无需手动安装字体。
 
@@ -63,5 +63,3 @@ InkOrbit 基于 [tsl0922/EPD-nRF5](https://github.com/tsl0922/EPD-nRF5)，沿用
 - 加入定时更新。AI 可以把时钟、天气、用量等数据组合成看板，注册后由电脑自动运行。
 
 仓库包含跨平台客户端、AI Skill 和 [v3.6 固件源码](firmware/)。原厂 v1.8 无法直接配对。已有兼容设备的用户无需编译固件。
-
-[硬件适配](research/findings.md) · [蓝牙协议](research/protocol.md) · [局部刷新](research/refresh.md) · [续航估算](research/power.md) · [代码来源](research/firmware-origin.md) · [参考资料](research/references.md)
