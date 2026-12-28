@@ -732,6 +732,7 @@ int main(void) {
 
     for (;;) {
         app_sched_execute();
+        epd_saver_poll();
         idle_state_handle();
     }
 }

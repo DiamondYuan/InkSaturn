@@ -24,6 +24,35 @@ class Jobs(unittest.IsolatedAsyncioTestCase):
         self.upload = self.enterContext(patch.object(jobs.send, 'upload', new_callable=AsyncMock))
         self.schedule = self.enterContext(patch.object(jobs, 'schedule'))
 
+    async def test_mac_connection_retries_stop_before_upload_timeout(self):
+        self.peer.read_gatt_char.return_value = bytes([0x37])
+        self.client.return_value.__aenter__.side_effect = [
+            jobs.BleakDeviceNotFoundError(self.job['device']), TimeoutError(), TimeoutError(), self.peer]
+        self.upload.side_effect = TimeoutError()
+        with patch.object(jobs.sys, 'platform', 'darwin'), patch.object(jobs, 'render_frame', return_value=jobs.send.WHITE):
+            self.assertFalse(await jobs.execute(self.folder, self.job))
+        self.assertEqual(self.client.call_count, 4)
+        self.upload.assert_awaited_once()
+        log = (self.folder/'history.md').read_text()
+        self.assertIn('未扫描到设备 · 重试 1/3', log)
+        self.assertIn('连接超时 · 重试 3/3', log)
+
+    async def test_connection_limit_by_platform(self):
+        self.client.return_value.__aenter__.side_effect = TimeoutError()
+        for platform, count in [('darwin', 4), ('linux', 1), ('win32', 1)]:
+            self.client.reset_mock()
+            with patch.object(jobs.sys, 'platform', platform), self.assertRaises(TimeoutError):
+                await jobs.refresh(self.folder, self.job)
+            self.assertEqual(self.client.call_count, count)
+        self.auth.assert_not_awaited()
+
+    async def test_mac_scan_retries(self):
+        with patch.object(jobs.sys, 'platform', 'darwin'), patch.object(
+                jobs.BleakScanner, 'discover', side_effect=[{}, TimeoutError(), {}, {}]) as scan:
+            with self.assertRaisesRegex(SystemExit, '未扫描到'):
+                await jobs.resolve_board('AB12')
+            self.assertEqual(scan.await_count, 4)
+
     async def test_registration(self):
         async def timed(*args, timing, **kwargs):
             timing.update(tx=0.5,ack=8.2,confirmed=jobs.time.monotonic()+8.7,skipped=False)

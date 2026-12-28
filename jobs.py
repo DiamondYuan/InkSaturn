@@ -1,6 +1,7 @@
-"""One scheduled job per explicitly bound 0x24–0x36 display."""
+"""One scheduled job per explicitly bound 0x24–0x37 display."""
 import argparse
 import asyncio
+from contextlib import AsyncExitStack
 from datetime import datetime
 import getpass
 import hashlib
@@ -18,8 +19,10 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import send
+import screensaver
 import runtime_support as host
 from bleak import BleakScanner
+from bleak.exc import BleakDeviceNotFoundError
 
 ROOT = Path(__file__).resolve().parent
 LOCAL = ROOT / "local/jobs"
@@ -36,11 +39,23 @@ def short_id(text):
 
 async def resolve_board(short):
     name = 'NRF_EPD_' + short_id(short)
-    devices = await BleakScanner.discover(timeout=30, return_adv=True)
-    matches = {device_id(device.address)
-               for device, adv in devices.values() if adv.local_name == name}
-    if not matches:
-        raise SystemExit(f"未扫描到 {name}，请核对屏幕 ID 和蓝牙状态")
+    retries = 3 if sys.platform == 'darwin' else 0
+    for attempt in range(retries + 1):
+        try:
+            devices = await BleakScanner.discover(timeout=30, return_adv=True)
+        except TimeoutError:
+            if not retries:
+                raise
+            reason = f"扫描 {name} 超时"
+        else:
+            matches = {device_id(device.address)
+                       for device, adv in devices.values() if adv.local_name == name}
+            if matches:
+                break
+            reason = f"未扫描到 {name}"
+        if attempt == retries:
+            raise SystemExit(f"{reason}，请核对屏幕 ID 和蓝牙状态")
+        print(f"{reason} · 重试 {attempt + 1}/{retries}")
     if len(matches) != 1:
         raise SystemExit(f"发现多个 {name}，无法唯一绑定，请先关闭同名设备")
     return matches.pop()
@@ -190,29 +205,59 @@ async def render_frame(job):
         raise ScriptFailure from exc
 
 
-async def refresh(folder, job, *, tick=False):
+async def refresh(folder, job, *, tick=False, saver=None):
     started = time.monotonic()
     uid = job['device']
     key = job['password'].encode('ascii')
     cache = folder/'last.frame'
     old = cache.read_bytes() if cache.exists() else None
     frame = None
+    heartbeat = tick and sys.platform == 'darwin' and job.get('saver_minutes')
     # Only previously authenticated scheduled jobs can skip Bluetooth.
-    if tick and job['active'] and old is not None and 0 <= time.time() - cache.stat().st_mtime < 3600:
+    if tick and not heartbeat and job['active'] and old is not None and 0 <= time.time() - cache.stat().st_mtime < 3600:
         frame = await render_frame(job)
         if frame == old:
             record(folder, "画面未变 · 跳过蓝牙连接")
             return
+    retries = 3 if sys.platform == "darwin" else 0
+    used = 0
     for attempt in range(2):
         address = uid.replace('-', ':') if len(uid) == 17 else uid
-        async with send.BleakClient(address,timeout=45) as client:
+        async with AsyncExitStack() as stack:
+            # Only retry connection setup. A lost commit acknowledgement is ambiguous.
+            while True:
+                if heartbeat and screensaver.locked():
+                    record(folder, 'Mac 已锁屏 · 暂停刷新和心跳')
+                    return
+                try:
+                    client = await stack.enter_async_context(send.BleakClient(address, timeout=45))
+                    break
+                except (BleakDeviceNotFoundError, TimeoutError) as exc:
+                    if not retries:
+                        raise
+                    reason = "未扫描到设备" if isinstance(exc, BleakDeviceNotFoundError) else "连接超时"
+                    if used == retries:
+                        record(folder, f"{reason} · 已用完 {retries} 次重试")
+                        raise
+                    used += 1
+                    record(folder, f"{reason} · 重试 {used}/{retries}")
             if device_id(client.address) != uid:
                 raise RuntimeError('identity')
-            if job.get('kind') == 'board':
+            if job.get('kind') == 'board' or saver is not None:
                 version = bytes(await client.read_gatt_char(send.VERSION))
-                if version not in (b'\x24', b'\x25', b'\x26', b'\x27', b'\x28', b'\x29', b'\x30', b'\x31', b'\x32', b'\x33', b'\x34', b'\x35', b'\x36'):
+                if version not in (b'\x24', b'\x25', b'\x26', b'\x27', b'\x28', b'\x29', b'\x30', b'\x31', b'\x32', b'\x33', b'\x34', b'\x35', b'\x36', b'\x37'):
                     raise UnsupportedFirmware()
+            if saver is not None and version != bytes([0x37]):
+                raise UnsupportedFirmware()
             session = await send.authenticate(client,key)
+            if saver is not None:
+                minutes, pixels = saver
+                await screensaver.configure(client, key, session, minutes, pixels)
+                cache.unlink(missing_ok=True)
+                job['saver_minutes'] = minutes
+                save(folder, job)
+                record(folder, f'屏保已保存 · {minutes} 分钟' if minutes else '屏保已关闭')
+                return
             if frame is None:
                 authenticated = time.monotonic()
                 frame = await render_frame(job)
@@ -220,6 +265,9 @@ async def refresh(folder, job, *, tick=False):
                 # Reuse the rendered frame, never re-run the user's script.
                 if not client.is_connected or time.monotonic() - authenticated >= 25:
                     continue
+            if heartbeat and screensaver.locked():
+                record(folder, 'Mac 已锁屏 · 取消本轮发送')
+                return
             timing = {}
             n,size = await send.upload(client,key,frame,old,session=session,timing=timing)
             atomic(cache,frame)
@@ -236,10 +284,10 @@ class ScriptFailure(Exception):
     pass
 
 
-async def execute(folder, job, enrolling=False, *, tick=False):
+async def execute(folder, job, enrolling=False, *, tick=False, saver=None):
     try:
-        async with asyncio.timeout(210):
-            await refresh(folder,job,tick=tick and not enrolling)
+        async with asyncio.timeout(345 if sys.platform == 'darwin' else 210):
+            await refresh(folder,job,tick=tick and not enrolling,saver=saver)
     except ApprovalError:
         if not enrolling:
             job['active'] = False
@@ -247,7 +295,7 @@ async def execute(folder, job, enrolling=False, *, tick=False):
         record(folder,'脚本或目录已变更 · 停止执行，请重新审核注册')
         return False
     except UnsupportedFirmware:
-        record(folder, '需要 0x24–0x36 短 ID 固件 · 未发送')
+        record(folder, '配置屏保需要 0x37 固件 · 未发送' if saver is not None else '需要 0x24–0x37 短 ID 固件 · 未发送')
         return False
     except send.PasswordRejected:
         if not enrolling:
@@ -293,6 +341,12 @@ def registration_args(parser):
 def management_args(parser):
     sub=parser.add_subparsers(dest='action', required=True)
     registration_args(sub.add_parser('register'))
+    saver = sub.add_parser('saver', help='通过蓝牙配置设备屏保')
+    saver.add_argument('device', type=device_id)
+    group = saver.add_mutually_exclusive_group(required=True)
+    group.add_argument('--image', type=Path)
+    group.add_argument('--off', action='store_true')
+    saver.add_argument('--minutes', type=int)
     for name in ('tick','run','pause','resume','reauth','remove','status'):
         command = sub.add_parser(name)
         command.add_argument('device', type=device_id)
@@ -317,7 +371,7 @@ def main(argv=None, *, registration_only=False):
             parser.error('需要有效 Python 脚本和 1–525600 分钟的间隔')
         if not sys.stdin.isatty():
             parser.error("请在本机交互终端输入屏幕密码")
-        print(f"正在扫描 NRF_EPD_{args.device}，最长 30 秒")
+        print(f"正在扫描 NRF_EPD_{args.device}，每次最长 30 秒")
         uid=asyncio.run(resolve_board(args.device))
     folder=LOCAL/uid
     folder.mkdir(parents=True,exist_ok=True,mode=0o700)
@@ -371,6 +425,23 @@ def main(argv=None, *, registration_only=False):
                     or (action == 'tick' and args.approval != scope(job))):
                 record(folder, '任务配置未经核准 · 拒绝运行，请重新注册')
                 raise SystemExit(1)
+        if action == 'saver':
+            if sys.platform != 'darwin':
+                parser.error('屏保配置仅支持 macOS')
+            if args.off:
+                if args.minutes is not None:
+                    parser.error('--off 不能同时设置时间')
+                config = (0, send.WHITE)
+            else:
+                if args.minutes is None or not job['minutes'] < args.minutes <= 525600:
+                    parser.error('屏保超时需大于刷新间隔且不超过 525600 分钟')
+                try:
+                    config = (args.minutes, screensaver.prepare(args.image))
+                except (OSError, ValueError) as exc:
+                    parser.error(str(exc))
+            if not asyncio.run(execute(folder, job, saver=config)):
+                raise SystemExit(1)
+            return
         if action in ('register','reauth'):
             job['password']=password()
             if not re.fullmatch(r'[A-HJ-NP-Z2-9]{12}',job['password']):

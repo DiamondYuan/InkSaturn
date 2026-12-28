@@ -19,6 +19,7 @@
 #include "ble_hci.h"
 #include "ble_srv_common.h"
 #include "main.h"
+#include "nrf_sdh_soc.h"
 #include "nrf_delay.h"
 #include "nrf_gpio.h"
 #include "nrf_log.h"
@@ -42,7 +43,8 @@
 static struct {
     uint8_t nonce[NONCE];
     uint8_t pixels[2 * PLANE];
-} frame;
+    uint8_t config[4];
+} frame __attribute__((aligned(4)));
 static uint8_t password[12], proof[16];
 static const uint8_t *key;
 static size_t key_len;
@@ -232,12 +234,97 @@ static void reject_password(void) {
     idle_limit = APP_TIMER_TICKS(200);
 }
 
+// Two dedicated pages below the old configuration region. Write the header
+// last so a reset during an update cannot publish a partial picture.
+#define SAVER_MAGIC 0x53415637u
+#define SAVER_PAGE 0x24000u
+typedef struct {
+    uint32_t magic, minutes, checksum;
+    uint8_t pixels[2 * PLANE];
+} saver_t;
+static saver_t *const saver = (saver_t *)SAVER_PAGE;
+_Static_assert(sizeof(saver_t) <= 8192, "Saver exceeds reserved flash");
+static volatile int flash_result;
+static bool armed;
+static uint32_t last_refresh;
+
+static void flash_event(uint32_t event, void *context) {
+    if (event == NRF_EVT_FLASH_OPERATION_SUCCESS) flash_result = 1;
+    if (event == NRF_EVT_FLASH_OPERATION_ERROR) flash_result = -1;
+}
+NRF_SDH_SOC_OBSERVER(saver_observer, 0, flash_event, NULL);
+
+// Called only in main context. The interrupt-driven SoftDevice owns flash
+// and the source buffer until its completion event arrives.
+static bool flash_wait(uint32_t status) {
+    if (status != NRF_SUCCESS) return false;
+    while (!flash_result) nrf_delay_ms(1);
+    __DMB();
+    return flash_result == 1;
+}
+
+static uint32_t checksum(const uint8_t *data, uint32_t minutes) {
+    uint32_t sum = minutes;
+    for (unsigned i = 0; i < sizeof(frame.pixels); ++i)
+        sum = (sum ^ data[i]) * 16777619u;
+    return sum;
+}
+
+static bool save_saver(uint32_t minutes) {
+    uint32_t header[] = {SAVER_MAGIC, minutes, checksum(frame.pixels, minutes)};
+    armed = false;
+    flash_result = 0;
+    if (!flash_wait(sd_flash_page_erase(SAVER_PAGE / 4096))) return false;
+    flash_result = 0;
+    if (!flash_wait(sd_flash_page_erase(SAVER_PAGE / 4096 + 1))) return false;
+    if (!minutes) return true;
+    for (unsigned i = 0; i < sizeof(frame.pixels); i += 400) {
+        flash_result = 0;
+        if (!flash_wait(sd_flash_write((uint32_t *)(saver->pixels+i),
+                                       (const uint32_t *)(frame.pixels+i), 100))) return false;
+    }
+    flash_result = 0;
+    if (!flash_wait(sd_flash_write((uint32_t *)SAVER_PAGE, header, 3))) return false;
+    return saver->magic == SAVER_MAGIC && saver->minutes == minutes &&
+           checksum(saver->pixels, minutes) == saver->checksum;
+}
+
+static void arm_saver(void) {
+    last_refresh = timestamp();
+    armed = saver->magic == SAVER_MAGIC && saver->minutes && saver->minutes <= 525600;
+}
+
+void epd_saver_poll(void) {
+    // The firmware clock advances in ten-second steps. Round up to avoid
+    // firing before the configured interval has actually passed.
+    if (!armed || busy || timestamp() - last_refresh < saver->minutes * 60 + 10) return;
+    if (link->conn_handle != BLE_CONN_HANDLE_INVALID) return;
+    busy = true;
+    if (link->conn_handle == BLE_CONN_HANDLE_INVALID) {
+        armed = false;
+        if (checksum(saver->pixels, saver->minutes) == saver->checksum) {
+            valid = false; // Next login must rebuild the dashboard from white.
+            memcpy(frame.pixels, saver->pixels, sizeof(frame.pixels));
+            display(0x44);
+        }
+    }
+    busy = false;
+}
+
 // Run slow SPI, BUSY and HMAC operations outside the SoftDevice observer.
 static void commit(void *unused, uint16_t size) {
     const char *result = "bad-frame";
-    if (matches(key, key_len, sizeof(frame), proof)) {
+    if (commit_op == 0x4b) {
+        valid = false;
+        uint32_t minutes = frame.config[1] | (frame.config[2]<<8) | (frame.config[3]<<16);
+        if (minutes <= 525600 && matches(key, key_len, sizeof(frame), proof)) {
+            result = save_saver(minutes) ? "saved" : "flash-error";
+            arm_saver();
+        }
+    } else if (matches(key, key_len, NONCE + sizeof(frame.pixels), proof)) {
         used_lut = false;
         valid = (valid && commit_op != 0x44) || display(commit_op);
+        if (valid) arm_saver();
         result = valid ? (used_lut && commit_op != 0x43 ? "lut" : "done") : "busy-error";
     }
     key = NULL;
@@ -328,10 +415,12 @@ static void epd_service_on_write(ble_epd_t *s, uint8_t *p, uint16_t n) {
         track(offset, p+3, n-3);
         valid = false;
         memcpy(frame.pixels + offset, p+3, n-3);
-    } else if (key && ((p[0] >= 0x43 && p[0] <= 0x45) || (p[0] >= 0x48 && p[0] <= 0x49)) && n == 17) {
+    } else if (key && ((((p[0] >= 0x43 && p[0] <= 0x45) || (p[0] >= 0x48 && p[0] <= 0x49)) && n == 17) ||
+                       (p[0] == 0x4b && n == 20))) {
         authenticated_activity();
         commit_op = p[0];
-        memcpy(proof, p+1, sizeof(proof));
+        if (commit_op == 0x4b) memcpy(frame.config, p, 4);
+        memcpy(proof, p+n-sizeof(proof), sizeof(proof));
         busy = true;
         owner = s->conn_handle;
         job_session = session;
